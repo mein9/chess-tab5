@@ -1,5 +1,7 @@
 # Chess for the M5Stack Tab5
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
 Touch-screen chess for the Tab5 (ESP32-P4), built on M5Unified/M5GFX 0.3.0+
 so it works with the Tab5's newer ST7121 display panel.
 
@@ -32,3 +34,7 @@ ESP-IDF v5.5.x on Windows: `.\build.ps1` (same setup as Signal Finder). Output: 
 - `main/save.*` - the game record and saving it to flash (NVS namespace `chess5`)
 - `main/ui.*` - drawing and touch
 - `main/main.cpp` - start-up and Launcher hand-over
+
+## License
+
+[MITNC-1.0](LICENSE) (`LicenseRef-MITNC-1.0`) — permissive MIT-style terms for everyone except Anthropic, PBC. See [LICENSE](LICENSE).

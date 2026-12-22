@@ -27,10 +27,19 @@ Standalone (replaces whatever is on the Tab5):
 
 ESP-IDF v5.5.x on Windows: `.\build.ps1` (same setup as Signal Finder). Output: `build\chess_tab5.bin`.
 
+## AI Engine
+
+The Tab5 runs an alpha-beta / PVS search with LMR, quiescence search, killers, history heuristic, and a 4 MB transposition table in PSRAM on its own core, paired with a **2.58 KB SVD-distilled pure-integer evaluator** (`main/eval_svd.h`):
+
+- **Tapered midgame/endgame evaluation** (`int16` piece-square tables, `int8` Rank-2 SVD-factorized Piece–Own-King and Piece–Enemy-King spatial fields, 3-parameter symmetry-locked pawn 3×3 neighborhood kernel, O(1) bitboard passed/isolated/doubled pawn & open-file/outpost features, and bilinear piece-pair synergy).
+- Trained on 725,000 quiet labeled positions (`quiet-labeled.epd`), compressed 3× via SVD + mirror-symmetry locking (improving holdout validation loss over the 5,390-parameter unconstrained model), and quantized to 2,640 bytes of `const` integer weights with zero floating-point math at runtime.
+- Scored **+217 Elo** (`141-29-30`, 77.75% over 200 paired games at fixed time per move) against the original static PST evaluator.
+
 ## Files
 
 - `main/chess.*` - rules and move generation
 - `main/ai.*` - the Tab5's player (alpha-beta search, runs on its own core)
+- `main/eval_svd.h` - 2.58 KB SVD-distilled integer evaluation tables and bitboard evaluator
 - `main/save.*` - the game record and saving it to flash (NVS namespace `chess5`)
 - `main/ui.*` - drawing and touch
 - `main/main.cpp` - start-up and Launcher hand-over

@@ -1,4 +1,5 @@
 #include "ai.h"
+#include "eval_svd.h"
 
 #include <string.h>
 #include <algorithm>
@@ -22,72 +23,6 @@ constexpr int kMaxPly = 48;
 constexpr int kMaxHist = 1200;
 
 const int VAL[7] = {0, 100, 320, 330, 500, 900, 0};
-
-// Piece-square tables, from White's side, a8 first (as you'd see the board).
-const int8_t PST_P[64] = {
-     0,  0,  0,  0,  0,  0,  0,  0,
-    50, 50, 50, 50, 50, 50, 50, 50,
-    10, 10, 20, 30, 30, 20, 10, 10,
-     5,  5, 10, 25, 25, 10,  5,  5,
-     0,  0,  0, 20, 20,  0,  0,  0,
-     5, -5,-10,  0,  0,-10, -5,  5,
-     5, 10, 10,-20,-20, 10, 10,  5,
-     0,  0,  0,  0,  0,  0,  0,  0};
-const int8_t PST_N[64] = {
-   -50,-40,-30,-30,-30,-30,-40,-50,
-   -40,-20,  0,  0,  0,  0,-20,-40,
-   -30,  0, 10, 15, 15, 10,  0,-30,
-   -30,  5, 15, 20, 20, 15,  5,-30,
-   -30,  0, 15, 20, 20, 15,  0,-30,
-   -30,  5, 10, 15, 15, 10,  5,-30,
-   -40,-20,  0,  5,  5,  0,-20,-40,
-   -50,-40,-30,-30,-30,-30,-40,-50};
-const int8_t PST_B[64] = {
-   -20,-10,-10,-10,-10,-10,-10,-20,
-   -10,  0,  0,  0,  0,  0,  0,-10,
-   -10,  0,  5, 10, 10,  5,  0,-10,
-   -10,  5,  5, 10, 10,  5,  5,-10,
-   -10,  0, 10, 10, 10, 10,  0,-10,
-   -10, 10, 10, 10, 10, 10, 10,-10,
-   -10,  5,  0,  0,  0,  0,  5,-10,
-   -20,-10,-10,-10,-10,-10,-10,-20};
-const int8_t PST_R[64] = {
-     0,  0,  0,  0,  0,  0,  0,  0,
-     5, 10, 10, 10, 10, 10, 10,  5,
-    -5,  0,  0,  0,  0,  0,  0, -5,
-    -5,  0,  0,  0,  0,  0,  0, -5,
-    -5,  0,  0,  0,  0,  0,  0, -5,
-    -5,  0,  0,  0,  0,  0,  0, -5,
-    -5,  0,  0,  0,  0,  0,  0, -5,
-     0,  0,  0,  5,  5,  0,  0,  0};
-const int8_t PST_Q[64] = {
-   -20,-10,-10, -5, -5,-10,-10,-20,
-   -10,  0,  0,  0,  0,  0,  0,-10,
-   -10,  0,  5,  5,  5,  5,  0,-10,
-    -5,  0,  5,  5,  5,  5,  0, -5,
-     0,  0,  5,  5,  5,  5,  0, -5,
-   -10,  5,  5,  5,  5,  5,  0,-10,
-   -10,  0,  5,  0,  0,  0,  0,-10,
-   -20,-10,-10, -5, -5,-10,-10,-20};
-const int8_t PST_K_MID[64] = {
-   -30,-40,-40,-50,-50,-40,-40,-30,
-   -30,-40,-40,-50,-50,-40,-40,-30,
-   -30,-40,-40,-50,-50,-40,-40,-30,
-   -30,-40,-40,-50,-50,-40,-40,-30,
-   -20,-30,-30,-40,-40,-30,-30,-20,
-   -10,-20,-20,-20,-20,-20,-20,-10,
-    20, 20,  0,  0,  0,  0, 20, 20,
-    20, 30, 10,  0,  0, 10, 30, 20};
-const int8_t PST_K_END[64] = {
-   -50,-40,-30,-20,-20,-30,-40,-50,
-   -30,-20,-10,  0,  0,-10,-20,-30,
-   -30,-10, 20, 30, 30, 20,-10,-30,
-   -30,-10, 30, 40, 40, 30,-10,-30,
-   -30,-10, 30, 40, 40, 30,-10,-30,
-   -30,-10, 20, 30, 30, 20,-10,-30,
-   -30,-30,  0,  0,  0,  0,-30,-30,
-   -50,-30,-30,-30,-30,-30,-30,-50};
-const int8_t *const PST[7] = {nullptr, PST_P, PST_N, PST_B, PST_R, PST_Q, nullptr};
 
 struct TTE {
     uint64_t key;
@@ -116,31 +51,7 @@ struct Search {
     volatile bool cancel = false;
 
     int eval() const {
-        int mg = 0, eg = 0, phase = 0, bishops[2] = {0, 0};
-        for (int s = 0; s < 64; ++s) {
-            int8_t p = pos.b[s];
-            if (!p) continue;
-            int t = piece_type(p);
-            int idx = p > 0 ? (7 - sq_rank(s)) * 8 + sq_file(s) : sq_rank(s) * 8 + sq_file(s);
-            int sign = p > 0 ? 1 : -1;
-            if (t == KING) {
-                mg += sign * PST_K_MID[idx];
-                eg += sign * PST_K_END[idx];
-                continue;
-            }
-            int v = VAL[t] + PST[t][idx];
-            mg += sign * v;
-            eg += sign * v;
-            if (t == KNIGHT || t == BISHOP) phase += 1;
-            else if (t == ROOK) phase += 2;
-            else if (t == QUEEN) phase += 4;
-            if (t == BISHOP) ++bishops[p > 0 ? 0 : 1];
-        }
-        if (phase > 24) phase = 24;
-        int score = (mg * phase + eg * (24 - phase)) / 24;
-        if (bishops[0] >= 2) score += 30;
-        if (bishops[1] >= 2) score -= 30;
-        return score * pos.side;
+        return eval_svd::eval(pos);
     }
 
     bool time_up() {
@@ -425,6 +336,7 @@ void ai_task(void *) {
 } // namespace
 
 void ai_start() {
+    eval_svd::init();
     s_search = (Search *)heap_caps_calloc(1, sizeof(Search), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!s_search) s_search = (Search *)calloc(1, sizeof(Search));
     if (!s_search) {

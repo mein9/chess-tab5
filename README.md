@@ -35,6 +35,12 @@ The Tab5 runs an alpha-beta / PVS search with LMR, quiescence search, killers, h
 - Trained on 725,000 quiet labeled positions (`quiet-labeled.epd`), compressed 3× via SVD + mirror-symmetry locking (improving holdout validation loss over the 5,390-parameter unconstrained model), and quantized to 2,640 bytes of `const` integer weights with zero floating-point math at runtime.
 - Scored **+217 Elo** (`141-29-30`, 77.75% over 200 paired games at fixed time per move) against the original static PST evaluator.
 
+| Difficulty | Search Budget | Estimated Strength (ESP32-P4) |
+| :--- | :--- | :--- |
+| **Easy** | Depth 2, random choice within 140 cp of best (always takes mate-in-1) | ~800–1000 Elo |
+| **Medium** | Up to depth 4, 1.5s budget | ~1400–1600 Elo |
+| **Hard** | Iterative deepening (unlimited depth), 4.0s budget | ~1800–2000 Elo |
+
 ## Files
 
 - `main/chess.*` - rules and move generation
